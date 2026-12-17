@@ -1,0 +1,75 @@
+name: devsu
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: devsu-postgres
+    environment:
+      POSTGRES_USER: devsu
+      POSTGRES_PASSWORD: devsu
+      POSTGRES_DB: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./BaseDatos.sql:/docker-entrypoint-initdb.d/01-BaseDatos.sql:ro
+      - postgres-data:/var/lib/postgresql/data
+
+  localstack:
+    image: localstack/localstack:4.12
+    container_name: devsu-localstack
+    environment:
+      SERVICES: sns,sqs
+      AWS_DEFAULT_REGION: us-east-1
+    ports:
+      - "4566:4566"
+    volumes:
+      - ./localstack/init:/etc/localstack/init/ready.d:ro
+
+  person-service:
+    build:
+      context: ./person
+      args:
+        SKIP_TESTS: ${SKIP_TESTS:-false}
+    image: devsu/person-service:1.0.0
+    container_name: devsu-person-service
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/customer_db
+      DB_USERNAME: devsu
+      DB_PASSWORD: devsu
+      AWS_ENDPOINT: http://localstack:4566
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      TZ: America/Argentina/Buenos_Aires
+    ports:
+      - "8080:8080"
+    depends_on:
+      - postgres
+      - localstack
+    restart: on-failure
+
+  account-service:
+    build:
+      context: ./account
+      args:
+        SKIP_TESTS: ${SKIP_TESTS:-false}
+    image: devsu/account-service:1.0.0
+    container_name: devsu-account-service
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/account_db
+      DB_USERNAME: devsu
+      DB_PASSWORD: devsu
+      AWS_ENDPOINT: http://localstack:4566
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      TZ: America/Argentina/Buenos_Aires
+    ports:
+      - "8081:8081"
+    depends_on:
+      - postgres
+      - localstack
+    restart: on-failure
+
+volumes:
+  postgres-data:
